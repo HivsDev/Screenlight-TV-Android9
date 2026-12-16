@@ -39,10 +39,7 @@ jobs:
             echo "No available iPhone simulators in the active Xcode installation."
             exit 1
           fi
-          xcrun simctl bootstatus "$device_id" -b
-          xcrun simctl status_bar "$device_id" override --time '9:41' \
-            --dataNetwork wifi --wifiMode active --wifiBars 3 \
-            --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          xcrun simctl status_bar "$device_id" override --time "9:41" || true
           xcodebuild test \
             -project Screenlight.xcodeproj \
             -scheme Screenlight \
