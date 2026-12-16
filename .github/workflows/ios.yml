@@ -1,0 +1,90 @@
+name: iOS simulator smoke test
+
+'on':
+  workflow_dispatch:
+  push:
+    branches: [codex/ios-simulator-screenshots]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run catalog and watch history checks
+        run: |
+          swiftc App/Catalog.swift App/WatchHistory.swift Tests/main.swift \
+            -o "$RUNNER_TEMP/screenlight-ios-tests"
+          "$RUNNER_TEMP/screenlight-ios-tests" App
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build and test on an iPhone simulator
+        id: simulator
+        run: |
+          device_id=$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[]
+              | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS-"))
+              | .value[] | select(.name | startswith("iPhone")) | .udid]
+            | first // empty
+          ')
+          if [[ -z "$device_id" ]]; then
+            echo "No available iPhone simulators in the active Xcode installation."
+            exit 1
+          fi
+          xcrun simctl bootstatus "$device_id" -b
+          xcrun simctl status_bar "$device_id" override --time '9:41' \
+            --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          xcodebuild test \
+            -project Screenlight.xcodeproj \
+            -scheme Screenlight \
+            -destination "platform=iOS Simulator,id=$device_id" \
+            -resultBundlePath "$RUNNER_TEMP/Screenlight.xcresult" \
+            -parallel-testing-enabled NO
+      - name: Export page screenshots
+        if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}
+        env:
+          TEST_OUTCOME: ${{ steps.simulator.outcome }}
+        run: |
+          result_bundle="$RUNNER_TEMP/Screenlight.xcresult"
+          if [[ ! -d "$result_bundle" && "$TEST_OUTCOME" != success ]]; then
+            exit 0
+          fi
+          attachments="$RUNNER_TEMP/screenlight-attachments"
+          screenshots="$RUNNER_TEMP/screenlight-screenshots"
+          mkdir -p "$attachments" "$screenshots"
+          xcrun xcresulttool export attachments --path "$result_bundle" --output-path "$attachments"
+
+          missing=0
+          for page in 01-home 02-search 03-detail 04-episodes 05-profile; do
+            screenshot=$(jq -r --arg page "$page" '
+              [.. | objects | select(has("exportedFileName"))
+                | select(.exportedFileName | endswith(".png"))
+                | (.suggestedHumanReadableName // .configuredName // "") as $name
+                | select($name == $page or $name == ($page + ".png") or ($name | startswith($page + "_")))
+                | .exportedFileName]
+              | first // empty
+            ' "$attachments/manifest.json")
+            if [[ -n "$screenshot" ]]; then
+              cp "$attachments/$screenshot" "$screenshots/$page.png"
+            elif [[ "$TEST_OUTCOME" == success ]]; then
+              echo "Missing screenshot for $page."
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - name: Upload page screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-page-screenshots
+          path: ${{ runner.temp }}/screenlight-screenshots/*.png
+          if-no-files-found: ignore

@@ -1,0 +1,42 @@
+name: Screenlight
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Screenlight:
+    type: application
+    platform: iOS
+    sources:
+      # XcodeGen assigns App files to Sources or Resources by file type.
+      - path: App
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        PRODUCT_BUNDLE_IDENTIFIER: com.screenlight.iphone
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 暮光TV
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+  ScreenlightUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Screenlight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.screenlight.iphone.uitests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Screenlight:
+    build:
+      targets:
+        Screenlight: all
+        ScreenlightUITests: [test]
+    test:
+      targets:
+        - ScreenlightUITests
