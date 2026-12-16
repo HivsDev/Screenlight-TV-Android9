@@ -24,8 +24,14 @@ jobs:
           "$RUNNER_TEMP/screenlight-ios-tests" App
       - name: Generate the Xcode project
         run: |
-          brew install xcodegen
-          xcodegen generate
+          tool_archive="$RUNNER_TEMP/xcodegen.zip"
+          curl --fail --silent --show-error --location --max-time 60 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip \
+            --output "$tool_archive"
+          printf '%s  %s\n' 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b "$tool_archive" \
+            | shasum -a 256 -c -
+          unzip -q "$tool_archive" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Build and test on an iPhone simulator
         id: simulator
         run: |
