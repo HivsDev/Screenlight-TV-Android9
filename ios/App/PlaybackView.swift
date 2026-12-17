@@ -62,13 +62,29 @@ final class PlaybackSession: ObservableObject {
     }
 
     let player = AVPlayer()
-    fileprivate let clock = PlaybackClock()
+    let clock = PlaybackClock()
     @Published private(set) var request: PlaybackRequest?
     @Published private(set) var status: Status = .idle
     @Published private(set) var isBuffering = false
     var autoContinue = true
 
     var currentTime: Double { clock.sample.seconds }
+    var duration: Double {
+        let seconds = player.currentItem?.duration.seconds ?? 0
+        return seconds.isFinite && seconds > 0 ? seconds : 0
+    }
+
+    func togglePlayback() {
+        if status == .ended {
+            replay()
+        } else if status == .ready {
+            if player.timeControlStatus == .paused {
+                player.play()
+            } else {
+                player.pause()
+            }
+        }
+    }
 
     private var history: HistoryStore?
     private var itemObservers: Set<AnyCancellable> = []
@@ -163,7 +179,7 @@ final class PlaybackSession: ObservableObject {
             return
         }
 
-        let item = AVPlayerItem(url: url)
+        let item = AVPlayerItem(url: MediaDownloads.downloadedURL(for: url) ?? url)
         status = .loading
         player.replaceCurrentItem(with: item)
         clock.update(seconds: 0, isPlaying: false, didSeek: true)
@@ -406,6 +422,7 @@ private struct NativePlayer<Overlay: View>: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
         controller.player = session.player
+        controller.showsPlaybackControls = false
         controller.delegate = context.coordinator
         controller.loadViewIfNeeded()
         if let content = controller.contentOverlayView {

@@ -52,7 +52,7 @@ private struct HomeView: View {
                 NavigationLink {
                     SearchView(catalog: catalog)
                 } label: {
-                    Label("搜索片名", systemImage: "magnifyingglass")
+                    Label("搜索", systemImage: "magnifyingglass")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 10)
@@ -99,7 +99,7 @@ private struct HomeView: View {
                                 Text(shelf.name)
                                     .font(.headline)
                                     .accessibilityAddTraits(.isHeader)
-                                FilmGrid(films: shelf.vlist)
+                                FilmGrid(films: Array(shelf.vlist.prefix(6)))
                             }
                             .padding(.horizontal, 15)
                         }
@@ -107,6 +107,19 @@ private struct HomeView: View {
                     if allFilms.isEmpty {
                         EmptyState(icon: "film", title: "片库暂无影片", message: "可在「我的」更换片库来源。")
                             .padding(.top, 40)
+                    } else {
+                        NavigationLink {
+                            ShelfView(catalog: catalog, selection: selectedShelf)
+                        } label: {
+                            Label("查看更多", systemImage: "chevron.down")
+                                .font(.subheadline.weight(.medium))
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .background(.white, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(catalogAccent)
+                        .accessibilityIdentifier("catalog-view-more")
+                        .padding(.horizontal, 15)
                     }
                 }
                 .padding(.bottom, 16)
@@ -170,6 +183,25 @@ private struct QuickLink: View {
         }
         .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
+    }
+}
+
+private struct CatalogBackButton: View {
+    let identifier: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "chevron.backward")
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("返回")
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -285,7 +317,7 @@ private struct Ranking: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(isDemo ? "TOP 榜单" : "片库推荐")
+                Text(isDemo ? "TOP榜单" : "片库推荐")
                     .font(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 if isDemo {
@@ -442,8 +474,12 @@ private struct ShelfView: View {
         })
 
         VStack(spacing: 0) {
-            ShelfTabs(shelves: catalog.data, selection: $selection)
-                .padding(.vertical, 6)
+            HStack(spacing: 0) {
+                CatalogBackButton(identifier: "catalog-categories-back")
+                ShelfTabs(shelves: catalog.data, selection: $selection)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
@@ -452,16 +488,16 @@ private struct ShelfView: View {
                             filterRow(facet, values: values, selected: activeFilters[facet])
                         }
                     }
-                    HStack {
-                        Menu {
-                            Picker("集数", selection: $format) {
-                                ForEach(Format.allCases, id: \.self) { option in
-                                    Text(option.rawValue).tag(option)
-                                }
-                            }
-                        } label: {
-                            Label(format.rawValue, systemImage: "line.3.horizontal.decrease")
+                    HStack(spacing: 8) {
+                        Text("特殊标签")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        ForEach(Format.allCases, id: \.self) { option in
+                            filterButton(option.rawValue, selected: option == format) { format = option }
                         }
+                    }
+                    .accessibilityIdentifier("catalog-filter-format")
+                    HStack {
                         Spacer()
                         Menu {
                             Picker("排序", selection: Binding(get: { activeSort }, set: { sort = $0 })) {
@@ -492,7 +528,7 @@ private struct ShelfView: View {
         .background(browseBackground.ignoresSafeArea())
         .navigationTitle("分类")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .onChange(of: selection) { _ in
             filters.removeAll()
@@ -545,7 +581,8 @@ private struct SearchView: View {
     var body: some View {
         let matches = catalog.search(query)
         VStack(spacing: 8) {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                CatalogBackButton(identifier: "catalog-search-back")
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("输入影片名称", text: $draft)
@@ -572,10 +609,11 @@ private struct SearchView: View {
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("catalog-submit-search")
             }
-            .padding(.horizontal, 15)
+            .padding(.leading, 5)
+            .padding(.trailing, 15)
 
             HStack(spacing: 8) {
-                Text("当前片库")
+                Text("当前源")
                     .foregroundStyle(.secondary)
                 Text(store.activeHost ?? "内置离线片库")
                     .foregroundStyle(.primary)
@@ -631,7 +669,7 @@ private struct SearchView: View {
         .background(.white)
         .navigationTitle("搜索")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
     }
 
@@ -727,13 +765,18 @@ private struct LibraryView: View {
             : [:]
 
         VStack(spacing: 12) {
-            Picker("片单", selection: $shelf) {
-                ForEach(Shelf.allCases, id: \.self) { shelf in
-                    Text(shelf.rawValue).tag(shelf)
+            HStack(spacing: 4) {
+                CatalogBackButton(identifier: "catalog-library-back")
+                Picker("片单", selection: $shelf) {
+                    ForEach(Shelf.allCases, id: \.self) { shelf in
+                        Text(shelf.rawValue).tag(shelf)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .padding(.trailing, 5)
+                libraryActions(hasRecords: !ids.isEmpty, canEdit: !entries.isEmpty)
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 15)
+            .padding(.horizontal, 5)
             if entries.isEmpty {
                 if shelf == .history {
                     EmptyState(icon: "clock", title: "暂无观看记录", message: "开始播放后，影片会显示在这里。")
@@ -752,32 +795,8 @@ private struct LibraryView: View {
         .background(browseBackground.ignoresSafeArea())
         .navigationTitle("收藏/历史")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItemGroup(placement: .navigationBarTrailing) {
-                if editing {
-                    Button("完成", action: finishEditing)
-                } else {
-                    Button {
-                        confirmingRemoval = true
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .accessibilityLabel("清除")
-                    .accessibilityIdentifier("catalog-library-clear")
-                    .disabled(ids.isEmpty)
-                    Button {
-                        editing = true
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                    }
-                    .accessibilityLabel("编辑")
-                    .accessibilityIdentifier("catalog-library-edit")
-                    .disabled(entries.isEmpty)
-                }
-            }
-        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if editing, !visibleIDs.isEmpty {
                 HStack {
@@ -813,6 +832,36 @@ private struct LibraryView: View {
         .onChange(of: shelf) { _ in finishEditing() }
     }
 
+    @ViewBuilder
+    private func libraryActions(hasRecords: Bool, canEdit: Bool) -> some View {
+        if editing {
+            Button("完成", action: finishEditing)
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityIdentifier("catalog-library-done")
+        } else {
+            Button {
+                confirmingRemoval = true
+            } label: {
+                Image(systemName: "trash")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("清除")
+            .accessibilityIdentifier("catalog-library-clear")
+            .disabled(!hasRecords)
+            Button {
+                editing = true
+            } label: {
+                Image(systemName: "square.and.pencil")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("编辑")
+            .accessibilityIdentifier("catalog-library-edit")
+            .disabled(!canEdit)
+        }
+    }
+
     private func finishEditing() {
         editing = false
         selected.removeAll()
@@ -840,6 +889,7 @@ private struct FilmGrid: View {
                         card(film, selection: selected)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("catalog-select-film-\(film.id)")
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 } else {
                     NavigationLink {

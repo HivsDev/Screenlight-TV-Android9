@@ -92,5 +92,6 @@ private struct CatalogSourceEditor: View {
         }
         .navigationTitle("片库来源")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
     }
 }

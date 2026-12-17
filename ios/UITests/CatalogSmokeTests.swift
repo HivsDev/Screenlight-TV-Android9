@@ -57,6 +57,16 @@ final class CatalogSmokeTests: XCTestCase {
         )
         XCTAssertEqual(XCTWaiter.wait(for: [episodeIsSelected], timeout: 10), .completed)
 
+        let playPause = app.buttons["player-play-pause"]
+        XCTAssertTrue(playPause.waitForExistence(timeout: 10))
+        let previous = app.buttons["上一集"]
+        let next = app.buttons["下一集"]
+        let episodes = app.buttons["player-episode-picker"]
+        XCTAssertTrue(previous.exists && next.exists && episodes.exists)
+        XCTAssertLessThan(previous.frame.midX, playPause.frame.midX)
+        XCTAssertLessThan(playPause.frame.midX, next.frame.midX)
+        XCTAssertLessThan(next.frame.midX, episodes.frame.midX)
+
         app.terminate()
         app.launch()
         let profileTab = app.tabBars.buttons["我的"]

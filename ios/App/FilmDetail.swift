@@ -17,6 +17,12 @@ struct FilmDetail: View {
     @State private var showingSummary = false
     @State private var showingDiscussion = false
     @State private var didAppear = false
+    @State private var expandedPlayer = false
+    @State private var controlsVisible = true
+    @State private var controlsLocked = false
+    @State private var downloading = false
+    @State private var downloadNotice: String?
+    @State private var downloadedSource: URL?
 
     private let speeds: [Float] = [0.5, 1, 1.25, 1.5, 2, 3]
     private let background = Color(white: 14.0 / 255.0)
@@ -37,19 +43,20 @@ struct FilmDetail: View {
             let layout = compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
                 playerSurface
-                    .frame(width: compact ? min(geometry.size.width * 0.57, geometry.size.height * playerAspect) : nil)
-                    .frame(height: compact ? nil : 240)
+                    .frame(width: compact && !expandedPlayer ? min(geometry.size.width * 0.57, geometry.size.height * playerAspect) : nil)
+                    .frame(height: expandedPlayer ? geometry.size.height : (compact ? nil : 240))
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        filmInfo
-                        playbackControls
-                        if let selectedLine { episodeSection(for: selectedLine) }
-                        recommendations
+                if !expandedPlayer {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            filmInfo
+                            if let selectedLine { episodeSection(for: selectedLine) }
+                            recommendations
+                        }
+                        .padding(.bottom, 20)
                     }
-                    .padding(.bottom, 20)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
             }
         }
         .foregroundStyle(.white)
@@ -65,6 +72,25 @@ struct FilmDetail: View {
                                  playbackTime: { playback.currentTime }, onSeek: playback.seek)
                 .environment(\.colorScheme, .dark)
                 .tint(accent)
+        }
+        .alert("离线下载", isPresented: Binding(
+            get: { downloadNotice != nil },
+            set: { if !$0 { downloadNotice = nil } }
+        )) {
+            if let downloadedSource {
+                Button("删除离线文件", role: .destructive) {
+                    do {
+                        try MediaDownloads.remove(downloadedSource)
+                        downloadNotice = nil
+                    } catch {
+                        downloadNotice = error.localizedDescription
+                    }
+                    self.downloadedSource = nil
+                }
+            }
+            Button("好") { downloadNotice = nil }
+        } message: {
+            Text(downloadNotice ?? "")
         }
         .onChange(of: playbackRate, perform: playback.setRate)
         .onChange(of: autoContinue) { playback.autoContinue = $0 }
@@ -90,15 +116,39 @@ struct FilmDetail: View {
                     preview
                 }
             }
-            .overlay(alignment: .topLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.25))
+            .overlay {
+                if playback.status == .ready {
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture {
+                            if !controlsLocked { controlsVisible.toggle() }
+                        }
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("返回")
+            }
+            .overlay {
+                if controlsVisible && !controlsLocked && playback.status == .ready {
+                    CenterPlayButton(session: playback, clock: playback.clock)
+                }
+            }
+            .overlay(alignment: .top) {
+                if controlsVisible && !controlsLocked { playerTopBar }
+            }
+            .overlay(alignment: .trailing) {
+                if playback.request != nil, controlsVisible || controlsLocked {
+                    playerButton(controlsLocked ? "解锁" : "锁定",
+                                 icon: controlsLocked ? "lock.fill" : "lock.open") {
+                        controlsLocked.toggle()
+                        controlsVisible = !controlsLocked
+                    }
+                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
+                    .padding(.trailing, 6)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if playback.request != nil, controlsVisible && !controlsLocked,
+                   playback.status == .ready || playback.status == .ended {
+                    playerBottomBar
+                }
             }
             .clipped()
     }
@@ -176,18 +226,7 @@ struct FilmDetail: View {
                     }
                     .buttonStyle(.plain)
                 }
-                let favorite = history.favorites.contains(film.id)
-                Button {
-                    history.toggleFavorite(film.id)
-                } label: {
-                    Image(systemName: favorite ? "bookmark.fill" : "bookmark")
-                        .font(.system(size: 14))
-                        .frame(width: 34, height: 44)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(favorite ? accent : .white)
-                .accessibilityLabel(favorite ? "取消收藏" : "收藏影片")
-                .accessibilityIdentifier("film-favorite")
+
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -224,59 +263,120 @@ struct FilmDetail: View {
         .padding(.horizontal, 15)
     }
 
-    private var playbackControls: some View {
-        HStack(spacing: 12) {
-            if let request = playback.request {
-                Button { playback.moveEpisode(by: -1) } label: {
-                    Image(systemName: "backward.end.fill")
-                        .font(.system(size: 20))
-                        .frame(width: 35, height: 36)
-                }
-                .accessibilityLabel("上一集")
-                .disabled(!request.hasEpisode(at: request.episodeIndex - 1))
-
-                Button { playback.moveEpisode(by: 1) } label: {
-                    Image(systemName: "forward.end.fill")
-                        .font(.system(size: 20))
-                        .frame(width: 35, height: 36)
-                }
-                .accessibilityLabel("下一集")
-                .disabled(!request.hasEpisode(at: request.episodeIndex + 1))
+    private var playerTopBar: some View {
+        HStack(spacing: 4) {
+            playerButton("返回", icon: "chevron.left") {
+                if expandedPlayer { expandedPlayer = false } else { dismiss() }
             }
-
             Spacer(minLength: 0)
 
-            AirPlayPicker()
-                .frame(width: 38, height: 36)
-                .accessibilityLabel("投屏")
-
-            ShareLink(item: film.title) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 17))
-                    .frame(width: 38, height: 36)
+            let favorite = history.favorites.contains(film.id)
+            playerButton(favorite ? "取消收藏" : "收藏影片", icon: favorite ? "bookmark.fill" : "bookmark") {
+                history.toggleFavorite(film.id)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("分享影片")
+            .foregroundStyle(favorite ? accent : .white)
+            .accessibilityIdentifier("film-favorite")
 
-            Menu {
-                Picker("播放倍速", selection: $playbackRate) {
-                    ForEach(speeds, id: \.self) { speed in
-                        Text(speed.formatted() + "×").tag(speed)
+            AirPlayPicker()
+                .frame(width: 44, height: 44)
+                .accessibilityLabel("投屏")
+        }
+        .padding(.horizontal, 8)
+        .background(.black.opacity(0.45))
+    }
+
+    private var playerBottomBar: some View {
+        VStack(spacing: 0) {
+            PlaybackProgress(session: playback, clock: playback.clock)
+                .padding(.horizontal, 12)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    playerButton("上一集", icon: "backward.end.fill") { playback.moveEpisode(by: -1) }
+                        .disabled(!(playback.request.map { $0.hasEpisode(at: $0.episodeIndex - 1) } ?? false))
+
+                    PlayPauseButton(session: playback, clock: playback.clock)
+
+                    playerButton("下一集", icon: "forward.end.fill") { playback.moveEpisode(by: 1) }
+                        .disabled(!(playback.request.map { $0.hasEpisode(at: $0.episodeIndex + 1) } ?? false))
+
+                    playerButton(discussion.settings.isEnabled ? "关闭弹幕" : "开启弹幕",
+                                 icon: discussion.settings.isEnabled ? "captions.bubble.fill" : "captions.bubble") {
+                        var settings = discussion.settings
+                        settings.isEnabled.toggle()
+                        discussion.settings = settings
+                    }
+
+                    playerButton(downloading ? "正在下载" : "下载", icon: "arrow.down.to.line") {
+                        downloadEpisode()
+                    }
+                    .disabled(downloading)
+
+                    Menu {
+                        Picker("播放倍速", selection: $playbackRate) {
+                            ForEach(speeds, id: \.self) { speed in
+                                Text(speed.formatted() + "×").tag(speed)
+                            }
+                        }
+                        Toggle("自动连播", isOn: $autoContinue)
+                    } label: {
+                        Text(playbackRate == 1 ? "倍速" : playbackRate.formatted() + "×")
+                            .font(.system(size: 13).monospacedDigit())
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("倍速")
+
+                    Button("选集") { showingEpisodes = true }
+                        .font(.system(size: 13))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityIdentifier("player-episode-picker")
+
+                    playerButton(expandedPlayer ? "退出全屏" : "全屏",
+                                 icon: expandedPlayer ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+                        expandedPlayer.toggle()
                     }
                 }
-                Toggle("自动连播", isOn: $autoContinue)
-            } label: {
-                Text(playbackRate == 1 ? "倍速" : playbackRate.formatted() + "×")
-                    .font(.system(size: 12).monospacedDigit())
-                    .frame(minWidth: 44, minHeight: 36)
+                .padding(.horizontal, 8)
             }
-            .accessibilityLabel("播放设置")
-            .accessibilityValue(playbackRate.formatted() + "×")
             .buttonStyle(.plain)
         }
-        .buttonStyle(.borderless)
         .foregroundStyle(.white)
-        .padding(.horizontal, 15)
+        .background(.black.opacity(0.65))
+    }
+
+    private func downloadEpisode() {
+        guard let location = playback.request?.episode.location else { return }
+        downloadedSource = nil
+        switch location {
+        case .bundled:
+            downloadNotice = "本集已随应用保存，可以离线播放。"
+        case .remote(let source):
+            if MediaDownloads.downloadedURL(for: source) != nil {
+                downloadedSource = source
+                downloadNotice = "本集已保存，可以离线播放。"
+                return
+            }
+            downloading = true
+            Task {
+                defer { downloading = false }
+                do {
+                    try await MediaDownloads.download(source)
+                    downloadNotice = "本集已保存，再次打开该线路时可以离线播放。"
+                } catch {
+                    downloadNotice = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func playerButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .medium))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private func episodeSection(for lineIndex: Int) -> some View {
@@ -497,5 +597,87 @@ struct FilmDetail: View {
         guard let request = PlaybackRequest(film: film, lineIndex: lineIndex, episodeIndex: episodeIndex) else { return }
         chosenLine = lineIndex
         playback.play(request, history: history, rate: playbackRate, startAt: startAt)
+    }
+}
+
+private struct PlayPauseButton: View {
+    @ObservedObject var session: PlaybackSession
+    @ObservedObject var clock: PlaybackClock
+
+    var body: some View {
+        Button(action: session.togglePlayback) {
+            Image(systemName: clock.sample.isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: 16, weight: .medium))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(clock.sample.isPlaying ? "暂停" : "播放")
+        .accessibilityIdentifier("player-play-pause")
+    }
+}
+
+private struct CenterPlayButton: View {
+    let session: PlaybackSession
+    @ObservedObject var clock: PlaybackClock
+
+    var body: some View {
+        if !clock.sample.isPlaying && !session.isBuffering {
+            Button(action: session.togglePlayback) {
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 42))
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(.black.opacity(0.45), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("继续播放")
+        }
+    }
+}
+
+private struct PlaybackProgress: View {
+    @ObservedObject var session: PlaybackSession
+    @ObservedObject var clock: PlaybackClock
+    @State private var draft: Double?
+    @State private var editing = false
+
+    var body: some View {
+        let duration = session.duration
+        let seconds = min(draft ?? clock.sample.seconds, duration)
+        HStack(spacing: 6) {
+            Text(timestamp(seconds))
+            Slider(value: Binding(get: { seconds }, set: setProgress),
+                   in: 0...max(duration, 1), onEditingChanged: updateEditing)
+                .accessibilityLabel("播放进度")
+                .disabled(duration == 0)
+            Text(timestamp(duration))
+        }
+        .foregroundStyle(.white)
+        .font(.system(size: 10).monospacedDigit())
+    }
+
+    private func setProgress(_ value: Double) {
+        if editing {
+            draft = value
+        } else {
+            session.seek(to: value)
+        }
+    }
+
+    private func updateEditing(_ active: Bool) {
+        if active {
+            editing = true
+        } else if editing {
+            editing = false
+            if let draft {
+                session.seek(to: draft)
+                self.draft = nil
+            }
+        }
+    }
+
+    private func timestamp(_ value: Double) -> String {
+        let seconds = Int(min(max(0, value), Double(Int32.max)))
+        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 }
