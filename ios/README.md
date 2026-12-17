@@ -2,6 +2,7 @@
 
 暮光 TV 的原生 iPhone 工程使用 SwiftUI 和 AVKit，最低支持 iOS 16。当前源码维护在 `ios/native-app` 分支，随工程附带可离线试用的演示片库。该版本已通过 iPhone 模拟器测试，真机安装需要使用自己的 Apple 账号签名。[模拟器测试记录与六张实测截图](https://github.com/HivsDev/Screenlight-TV-Android9/actions/runs/49998073295)
 
+- [运行截图](#运行截图)
 - [功能与演示内容](#功能与演示内容)
 - [在 Mac 上构建](#在-mac-上构建)
 - [安装到 iPhone](#安装到-iphone)
@@ -9,6 +10,18 @@
 - [测试与验收](#测试与验收)
 - [目录结构](#目录结构)
 - [常见问题](#常见问题)
+
+## 运行截图
+
+以下六张图来自 Xcode UI 测试在 iPhone 模拟器上的实际运行，使用内置演示片库。点击图片可打开原图。[GitHub Actions 测试记录](https://github.com/HivsDev/Screenlight-TV-Android9/actions/runs/49998073295)
+
+| 影视首页 | 搜索结果 | 影片详情 |
+| --- | --- | --- |
+| <a href="Screenshots/01-home.png"><img src="Screenshots/01-home.png" width="250" alt="影视首页，显示轮播、榜单和片库栏目"></a> | <a href="Screenshots/02-search.png"><img src="Screenshots/02-search.png" width="250" alt="搜索结果，显示关键词、片库来源和匹配影片"></a> | <a href="Screenshots/03-detail.png"><img src="Screenshots/03-detail.png" width="250" alt="图样合集的影片详情，显示剧集和推荐"></a> |
+
+| 选集面板 | 播放控制 | 我的 |
+| --- | --- | --- |
+| <a href="Screenshots/04-episodes.png"><img src="Screenshots/04-episodes.png" width="250" alt="图样合集的选集面板，包含第 1 集和第 2 集"></a> | <a href="Screenshots/06-playback-controls.png"><img src="Screenshots/06-playback-controls.png" width="250" alt="测试片段结束时的播放页，显示进度、重播和底部控制栏"></a> | <a href="Screenshots/05-profile.png"><img src="Screenshots/05-profile.png" width="250" alt="我的页面，提供最近观看、收藏和片库设置"></a> |
 
 ## 功能与演示内容
 
