@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import UIKit
 
 struct FilmDetail: View {
     let film: Film
@@ -18,6 +19,7 @@ struct FilmDetail: View {
     @State private var showingDiscussion = false
     @State private var didAppear = false
     @State private var expandedPlayer = false
+    @State private var landscapePlayer = false
     @State private var controlsVisible = true
     @State private var controlsLocked = false
     @State private var downloading = false
@@ -104,7 +106,10 @@ struct FilmDetail: View {
                 }
             }
         }
-        .onDisappear(perform: playback.suspend)
+        .onDisappear {
+            exitExpandedPlayer()
+            playback.suspend()
+        }
     }
 
     private var playerSurface: some View {
@@ -266,7 +271,7 @@ struct FilmDetail: View {
     private var playerTopBar: some View {
         HStack(spacing: 4) {
             playerButton("返回", icon: "chevron.left") {
-                if expandedPlayer { expandedPlayer = false } else { dismiss() }
+                if expandedPlayer { exitExpandedPlayer() } else { dismiss() }
             }
             Spacer(minLength: 0)
 
@@ -330,9 +335,23 @@ struct FilmDetail: View {
                         .frame(minWidth: 44, minHeight: 44)
                         .accessibilityIdentifier("player-episode-picker")
 
-                    playerButton(expandedPlayer ? "退出全屏" : "全屏",
-                                 icon: expandedPlayer ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
-                        expandedPlayer.toggle()
+                    if !landscapePlayer {
+                        playerButton(expandedPlayer ? "退出全屏" : "全屏",
+                                     icon: expandedPlayer ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+                            if expandedPlayer { exitExpandedPlayer() } else { expandedPlayer = true }
+                        }
+                    }
+                    if !expandedPlayer || landscapePlayer {
+                        playerButton(landscapePlayer ? "退出横屏" : "横屏全屏",
+                                     icon: landscapePlayer ? "iphone" : "iphone.landscape") {
+                            if landscapePlayer {
+                                exitExpandedPlayer()
+                            } else {
+                                expandedPlayer = true
+                                landscapePlayer = true
+                                requestOrientation(.landscape)
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 8)
@@ -341,6 +360,19 @@ struct FilmDetail: View {
         }
         .foregroundStyle(.white)
         .background(.black.opacity(0.65))
+    }
+
+    private func exitExpandedPlayer() {
+        if landscapePlayer { requestOrientation(.portrait) }
+        landscapePlayer = false
+        expandedPlayer = false
+    }
+
+    private func requestOrientation(_ orientation: UIInterfaceOrientationMask) {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive && $0.windows.contains(where: \.isKeyWindow) }
+        scene?.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
     }
 
     private func downloadEpisode() {

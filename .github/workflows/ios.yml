@@ -67,7 +67,7 @@ jobs:
           xcrun xcresulttool export attachments --path "$result_bundle" --output-path "$attachments"
 
           missing=0
-          for page in 01-home 02-search 03-detail 04-episodes 05-profile; do
+          for page in 01-home 02-search 03-detail 04-episodes 05-profile 06-playback-controls; do
             screenshot=$(jq -r --arg page "$page" '
               [.. | objects | select(has("exportedFileName"))
                 | select(.exportedFileName | endswith(".png"))

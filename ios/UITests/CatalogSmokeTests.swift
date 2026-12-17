@@ -66,6 +66,9 @@ final class CatalogSmokeTests: XCTestCase {
         XCTAssertLessThan(previous.frame.midX, playPause.frame.midX)
         XCTAssertLessThan(playPause.frame.midX, next.frame.midX)
         XCTAssertLessThan(next.frame.midX, episodes.frame.midX)
+        XCTAssertTrue(app.buttons["全屏"].exists)
+        XCTAssertTrue(app.buttons["横屏全屏"].exists)
+        capture("06-playback-controls")
 
         app.terminate()
         app.launch()
